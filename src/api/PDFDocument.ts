@@ -21,6 +21,8 @@ import {
   CustomFontEmbedder,
   CustomFontSubsetEmbedder,
   JpegEmbedder,
+  GifEmbedder,
+  BmpEmbedder,
   PageBoundingBox,
   PageEmbeddingMismatchedContextError,
   PDFArray,
@@ -1702,6 +1704,63 @@ export default class PDFDocument {
     return pdfImage;
   }
 
+  /**
+   * Embed a GIF image into this document. Only the first frame of an
+   * animated GIF is embedded. The input data can be provided in multiple
+   * formats:
+   *
+   * | Type          | Contents                                                     |
+   * | ------------- | ------------------------------------------------------------ |
+   * | `string`      | A base64 encoded string (or data URI) containing a GIF image |
+   * | `Uint8Array`  | The raw bytes of a GIF image                                 |
+   * | `ArrayBuffer` | The raw bytes of a GIF image                                 |
+   *
+   * For example:
+   * ```js
+   * const image = await pdfDoc.embedGif(fs.readFileSync('logo.gif'))
+   * ```
+   *
+   * @param gif The input data for a GIF image.
+   * @returns Resolves with the embedded image.
+   */
+  async embedGif(gif: BinaryData): Promise<PDFImage> {
+    assertIs(gif, 'gif', ['string', ArrayBuffer, 'ArrayBufferView']);
+    const bytes = toUint8Array(gif);
+    const embedder = await GifEmbedder.for(bytes);
+    const ref = this.context.nextRef();
+    const pdfImage = PDFImage.of(ref, this, embedder);
+    this.images.push(pdfImage);
+    return pdfImage;
+  }
+
+  /**
+   * Embed a BMP image into this document. The input data can be provided in
+   * multiple formats:
+   *
+   * | Type          | Contents                                                     |
+   * | ------------- | ------------------------------------------------------------ |
+   * | `string`      | A base64 encoded string (or data URI) containing a BMP image |
+   * | `Uint8Array`  | The raw bytes of a BMP image                                 |
+   * | `ArrayBuffer` | The raw bytes of a BMP image                                 |
+   *
+   * For example:
+   * ```js
+   * const image = await pdfDoc.embedBmp(fs.readFileSync('scan.bmp'))
+   * ```
+   *
+   * @param bmp The input data for a BMP image.
+   * @returns Resolves with the embedded image.
+   */
+  async embedBmp(bmp: BinaryData): Promise<PDFImage> {
+    assertIs(bmp, 'bmp', ['string', ArrayBuffer, 'ArrayBufferView']);
+    const bytes = toUint8Array(bmp);
+    const embedder = await BmpEmbedder.for(bytes);
+    const ref = this.context.nextRef();
+    const pdfImage = PDFImage.of(ref, this, embedder);
+    this.images.push(pdfImage);
+    return pdfImage;
+  }
+
   async embedSvg(svg: string): Promise<PDFSvg> {
     if (!svg) return new PDFSvg(svg);
     const parsedSvg = parseHtml(svg);
@@ -1723,9 +1782,17 @@ export default class PDFDocument {
         const href = image.attributes.href ?? image.attributes['xlink:href'];
         if (!href || imagesDict[href]) return;
         const isPng = href.match(/\.png(\?|$)|^data:image\/png;base64/gim);
+        const isGif = href.match(/\.gif(\?|$)|^data:image\/gif;base64/gim);
+        const isBmp = href.match(
+          /\.bmp(\?|$)|^data:image\/(x-ms-)?bmp;base64/gim,
+        );
         const pdfImage = isPng
           ? await this.embedPng(href)
-          : await this.embedJpg(href);
+          : isGif
+            ? await this.embedGif(href)
+            : isBmp
+              ? await this.embedBmp(href)
+              : await this.embedJpg(href);
         imagesDict[href] = pdfImage;
       }),
     );

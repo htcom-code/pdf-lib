@@ -1,9 +1,19 @@
 import Embeddable from './Embeddable';
 import PDFDocument from './PDFDocument';
-import { JpegEmbedder, PDFRef, PngEmbedder } from '../core';
+import {
+  BmpEmbedder,
+  GifEmbedder,
+  JpegEmbedder,
+  PDFRef,
+  PngEmbedder,
+} from '../core';
 import { assertIs } from '../utils';
 
-export type ImageEmbedder = JpegEmbedder | PngEmbedder;
+export type ImageEmbedder =
+  | JpegEmbedder
+  | PngEmbedder
+  | GifEmbedder
+  | BmpEmbedder;
 
 /**
  * Represents an image that has been embedded in a [[PDFDocument]].
@@ -11,8 +21,8 @@ export type ImageEmbedder = JpegEmbedder | PngEmbedder;
 export default class PDFImage implements Embeddable {
   /**
    * > **NOTE:** You probably don't want to call this method directly. Instead,
-   * > consider using the [[PDFDocument.embedPng]] and [[PDFDocument.embedJpg]]
-   * > methods, which will create instances of [[PDFImage]] for you.
+   * > consider using the [[PDFDocument.embedPng]], [[PDFDocument.embedJpg]],
+   * > [[PDFDocument.embedGif]] and [[PDFDocument.embedBmp]] methods, which will create instances of [[PDFImage]] for you.
    *
    * Create an instance of [[PDFImage]] from an existing ref and embedder
    *
@@ -44,6 +54,8 @@ export default class PDFImage implements Embeddable {
     assertIs(embedder, 'embedder', [
       [JpegEmbedder, 'JpegEmbedder'],
       [PngEmbedder, 'PngEmbedder'],
+      [GifEmbedder, 'GifEmbedder'],
+      [BmpEmbedder, 'BmpEmbedder'],
     ]);
 
     this.ref = ref;
