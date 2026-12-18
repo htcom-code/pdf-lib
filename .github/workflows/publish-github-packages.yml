@@ -1,0 +1,164 @@
+# Publishes this fork as @htcom-code/pdf-lib to GitHub Packages.
+#
+# Release: push an annotated tag v<upstream version>-htcom.<n> on master,
+# e.g. v2.11.1-htcom.1. The package name and version are set here from the
+# tag; package.json on master keeps upstream's name so master stays close to
+# cantoo-scribe/pdf-lib.
+#
+# Dry runs (everything except `npm publish`): a pull request that changes
+# this file, or a manual run. A manual run without a tag builds master as
+# <version>-htcom.0-dryrun.<run>.
+#
+# (Upstream's publish.yml was removed: it publishes @cantoo/pdf-lib to npm
+# through cantoo-scribe's trusted publisher and cannot run here.)
+name: Publish (GitHub Packages)
+
+on:
+  push:
+    tags:
+      - 'v*-htcom.*'
+  pull_request:
+    paths:
+      - '.github/workflows/publish-github-packages.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build, e.g. v2.11.1-htcom.1 (empty: build master, dry run)'
+        required: false
+      dry_run:
+        description: 'Build and check only; do not publish'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.event.inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish @htcom-code/pdf-lib
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.tag || '' }}
+      PACKAGE: '@htcom-code/pdf-lib'
+      DRY_RUN: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.dry_run == 'true' || github.event.inputs.tag == '')) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TAG != '' && format('refs/tags/{0}', env.TAG) || '' }}
+          fetch-depth: 0
+
+      - name: Check the tag
+        if: env.TAG != ''
+        run: |
+          set -eu
+          case "$TAG" in
+            v*-htcom.*) ;;
+            *) echo "::error::tag $TAG is not v<version>-htcom.<n>"; exit 1 ;;
+          esac
+          # actions/checkout can leave a tag-triggered ref as a lightweight tag;
+          # fetch the tag object itself before checking it is annotated.
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          [ "$(git cat-file -t "refs/tags/$TAG")" = tag ] || { echo "::error::$TAG is not an annotated tag"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/master || { echo "::error::$TAG is not on master"; exit 1; }
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@htcom-code'
+          # Never cache package manager state for release builds.
+          package-manager-cache: false
+
+      - name: Enable Corepack (Yarn classic)
+        run: corepack enable
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Typecheck
+        run: yarn typecheck
+
+      - name: Test
+        run: yarn test
+
+      - name: Build
+        run: yarn build
+
+      - name: Set the package name and version
+        run: |
+          set -eu
+          if [ -n "$TAG" ]; then
+            VERSION="${TAG#v}"
+          else
+            VERSION="$(node -p 'require("./package.json").version')-htcom.0-dryrun.${GITHUB_RUN_NUMBER}"
+          fi
+          npm pkg set name="$PACKAGE" version="$VERSION" \
+            repository="git+https://github.com/htcom-code/pdf-lib.git" \
+            bugs.url="https://github.com/htcom-code/pdf-lib/issues" \
+            publishConfig.registry="https://npm.pkg.github.com"
+          # Contributor-only git-hook setup; must not ship (see upstream #160).
+          npm pkg delete scripts.prepare
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Pack and check the tarball
+        run: |
+          set -eu
+          npm pack --pack-destination "$RUNNER_TEMP" > "$RUNNER_TEMP/pack.txt"
+          TARBALL="$RUNNER_TEMP/$(tail -n 1 "$RUNNER_TEMP/pack.txt")"
+          echo "TARBALL=$TARBALL" >> "$GITHUB_ENV"
+          tar -tzf "$TARBALL" > "$RUNNER_TEMP/files.txt"
+          for f in package/cjs/index.js package/cjs/index.d.ts package/es/index.js \
+                   package/dist/pdf-lib.min.js package/dist/upng/index.cjs \
+                   package/dist/standard-fonts/index.cjs \
+                   package/cjs/core/embedders/GifEmbedder.js; do
+            grep -qx "$f" "$RUNNER_TEMP/files.txt" || { echo "::error::missing $f"; exit 1; }
+          done
+          if grep -E '^package/(scratchpad|tests|apps|node_modules)/' "$RUNNER_TEMP/files.txt"; then
+            echo "::error::unexpected files in the tarball"; exit 1
+          fi
+          tar -xzOf "$TARBALL" package/package.json | node -e '
+            const p = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            if (p.name !== process.env.PACKAGE || p.version !== process.env.VERSION) throw new Error(`manifest is ${p.name}@${p.version}`);
+            if (p.scripts && p.scripts.prepare) throw new Error("prepare script still present");
+            console.log(`${p.name}@${p.version}`);'
+          wc -l < "$RUNNER_TEMP/files.txt"
+          ls -l "$TARBALL"
+
+      - name: Install the tarball into an empty project
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -eu
+          mkdir smoke && cd smoke
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund --registry=https://registry.npmjs.org "$TARBALL"
+          node -e '
+            const { PDFDocument, getFontFaces } = require(process.env.PACKAGE);
+            if (typeof getFontFaces !== "function") throw new Error("getFontFaces missing");
+            PDFDocument.create().then(async (doc) => {
+              const gif = Buffer.from("R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=", "base64");
+              const img = await doc.embedGif(gif);
+              doc.addPage().drawImage(img, { x: 0, y: 0 });
+              const bytes = await doc.save();
+              console.log("cjs ok", bytes.length);
+            });'
+          node --input-type=module -e '
+            const { PDFDocument } = await import(process.env.PACKAGE);
+            const doc = await PDFDocument.create();
+            console.log("esm ok", typeof doc.embedBmp);'
+
+      - name: Publish
+        if: env.DRY_RUN != 'true'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Prerelease-style versions (x.y.z-htcom.n) need an explicit dist-tag.
+        run: npm publish "$TARBALL" --tag latest
