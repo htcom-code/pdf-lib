@@ -18,6 +18,7 @@ import {
   StandardFonts,
   AFRelationship,
 } from '../../src/index';
+import { bmpRows, makeBmp, makeGif } from '../utils/imageFixtures';
 import { PDFAttachment } from '../../src/api/PDFDocument';
 import { PDFHeader } from '../../src/core';
 
@@ -628,6 +629,77 @@ describe('PDFDocument', () => {
       };
 
       await expect(noErrorFunc()).resolves.not.toThrowError();
+    });
+  });
+
+  describe('embedGif() and embedBmp() methods', () => {
+    const gif = makeGif({
+      width: 2,
+      height: 2,
+      globalPalette: [
+        [255, 0, 0],
+        [0, 0, 255],
+      ],
+      frames: [
+        {
+          width: 2,
+          height: 2,
+          indices: Uint8Array.from([0, 1, 1, 0]),
+          transparentIndex: 1,
+        },
+      ],
+    });
+    const bmp = makeBmp({
+      width: 2,
+      height: 2,
+      bpp: 24,
+      data: bmpRows(2, 2, 24, (x) => [x * 255, 0, 0]),
+    });
+
+    it('embeds and draws GIF and BMP images from bytes and base64', async () => {
+      const pdfDoc = await PDFDocument.create();
+      const page = pdfDoc.addPage();
+      const images = [
+        await pdfDoc.embedGif(gif),
+        await pdfDoc.embedGif(Buffer.from(gif).toString('base64')),
+        await pdfDoc.embedBmp(
+          (bmp.buffer as ArrayBuffer).slice(
+            bmp.byteOffset,
+            bmp.byteOffset + bmp.byteLength,
+          ),
+        ),
+        await pdfDoc.embedBmp(
+          `data:image/bmp;base64,${Buffer.from(bmp).toString('base64')}`,
+        ),
+      ];
+      for (const image of images) {
+        expect(image.width).toBe(2);
+        expect(image.height).toBe(2);
+        page.drawImage(image, { x: 10, y: 10, width: 20, height: 20 });
+      }
+      const bytes = await pdfDoc.save();
+      const reloaded = await PDFDocument.load(bytes);
+      expect(reloaded.getPageCount()).toBe(1);
+    });
+
+    it('rejects data of the wrong format', async () => {
+      const pdfDoc = await PDFDocument.create();
+      await expect(pdfDoc.embedGif(bmp)).rejects.toThrow(/GIF/);
+      await expect(pdfDoc.embedBmp(gif)).rejects.toThrow(/BMP/);
+    });
+
+    it('embeds GIF and BMP images referenced by an SVG', async () => {
+      const pdfDoc = await PDFDocument.create();
+      const page = pdfDoc.addPage();
+      const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64');
+      const svg = `<svg width="40" height="20" xmlns="http://www.w3.org/2000/svg">
+        <image href="data:image/gif;base64,${b64(gif)}" x="0" y="0" width="20" height="20"/>
+        <image href="data:image/bmp;base64,${b64(bmp)}" x="20" y="0" width="20" height="20"/>
+      </svg>`;
+      const pdfSvg = await pdfDoc.embedSvg(svg);
+      expect(Object.keys(pdfSvg.images ?? {}).length).toBe(2);
+      page.drawSvg(pdfSvg);
+      await pdfDoc.save();
     });
   });
 

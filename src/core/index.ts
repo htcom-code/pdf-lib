@@ -20,6 +20,8 @@ export {
 } from './embedders/FileEmbedder';
 export { default as JpegEmbedder } from './embedders/JpegEmbedder';
 export { default as PngEmbedder } from './embedders/PngEmbedder';
+export { default as GifEmbedder } from './embedders/GifEmbedder';
+export { default as BmpEmbedder } from './embedders/BmpEmbedder';
 export {
   default as PDFPageEmbedder,
   PageBoundingBox,
