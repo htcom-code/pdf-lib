@@ -17,6 +17,8 @@ export * from './pdfa';
 export { default as PDFDocument } from './PDFDocument';
 export * from './pdfa/facturx';
 export { default as PDFFont } from './PDFFont';
+export { getFontFaces } from './fontFaces';
+export type { FontFaceInfo } from './fontFaces';
 export { default as PDFImage } from './PDFImage';
 export { default as PDFPage } from './PDFPage';
 export { default as PDFEmbeddedPage } from './PDFEmbeddedPage';

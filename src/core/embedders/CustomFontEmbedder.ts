@@ -18,6 +18,11 @@ import {
   sortedUniq,
   toHexStringOfMinLength,
 } from '../../utils';
+import {
+  extractCollectionFace,
+  isFontCollectionData,
+  sfntHasCffOutlines,
+} from '../../utils/sfnt';
 
 /**
  * A note of thanks to the developers of https://github.com/foliojs/pdfkit, as
@@ -33,7 +38,8 @@ class CustomFontEmbedder {
     postscriptName?: string,
   ) {
     const font = asFont(await fontkit.create(fontData, postscriptName));
-    return new CustomFontEmbedder(font, fontData, customName, fontFeatures);
+    const faceData = await singleFaceData(fontkit, fontData, font);
+    return new CustomFontEmbedder(font, faceData, customName, fontFeatures);
   }
 
   readonly font: Font;
@@ -147,7 +153,7 @@ class CustomFontEmbedder {
   }
 
   protected isCFF(): boolean {
-    return this.font.cff;
+    return !!this.font.cff || sfntHasCffOutlines(this.fontData);
   }
 
   protected async embedCIDFontDict(context: PDFContext): Promise<PDFRef> {
@@ -199,7 +205,24 @@ class CustomFontEmbedder {
   }
 
   protected async serializeFont(): Promise<Uint8Array> {
-    return this.fontData;
+    if (!this.isCFF()) return this.fontData;
+    // A CFF font goes into FontFile3 as a bare, CID-keyed CFF program
+    // (CIDFontType0C). Text is encoded with the original glyph ids, so ask
+    // the subsetter for every glyph in order: glyph ids stay the same and
+    // CIDs equal glyph ids, whether the source CFF was name- or CID-keyed.
+    const subset = this.font.createSubset();
+    const numGlyphs = this.font.numGlyphs ?? 0;
+    for (let gid = 1; gid < numGlyphs; gid++) {
+      if (subset.includeGlyph(gid) !== gid) {
+        throw new Error(
+          'fontkit subset did not keep glyph ids when embedding a full CFF font',
+        );
+      }
+    }
+    if (typeof subset.encode === 'function') return subset.encode();
+    throw new Error(
+      'Registered fontkit must provide subset.encode() to embed a full CFF font',
+    );
   }
 
   protected async embedFontStream(context: PDFContext): Promise<PDFRef> {
@@ -259,3 +282,29 @@ class CustomFontEmbedder {
 }
 
 export default CustomFontEmbedder;
+
+/**
+ * The bytes to embed for `font`: the input itself, or, when the input is a
+ * font collection (.ttc / .otc), the selected face copied out as a
+ * standalone sfnt. PDF font programs hold exactly one font.
+ */
+const singleFaceData = async (
+  fontkit: Fontkit,
+  fontData: Uint8Array,
+  font: Font,
+): Promise<Uint8Array> => {
+  if (!isFontCollectionData(fontData)) return fontData;
+  const collection = (await fontkit.create(fontData)) as {
+    fonts?: Font[];
+  } | null;
+  const faces = collection?.fonts ?? [];
+  const index = faces.findIndex(
+    (face) => face.postscriptName === font.postscriptName,
+  );
+  if (index < 0) {
+    throw new Error(
+      `Font collection has no face named ${String(font.postscriptName)}`,
+    );
+  }
+  return extractCollectionFace(fontData, index);
+};

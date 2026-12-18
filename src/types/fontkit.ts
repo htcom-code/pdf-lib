@@ -58,9 +58,13 @@ export interface Font {
   xHeight: number;
   bbox: BoundingBox;
   characterSet: number[];
+  /** Number of glyphs in the font. */
+  numGlyphs?: number;
+  familyName?: string | null;
+  subfamilyName?: string | null;
   /** Present on CFF/OTF fonts; often absent on TrueType. */
   cff?: any;
-  'OS/2'?: { sFamilyClass: number };
+  'OS/2'?: { sFamilyClass: number; usWeightClass?: number };
   head?: { macStyle?: { italic?: boolean } };
   post?: { isFixedPitch?: boolean | number };
 
