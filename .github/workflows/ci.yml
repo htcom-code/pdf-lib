@@ -1,0 +1,61 @@
+# Typecheck, lint, test and build on every pull request and on pushes to
+# master. GitHub-hosted runners only: this repository is public, so a
+# self-hosted runner would execute code from outside pull requests.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: typecheck, lint, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: yarn
+
+      - name: Install
+        run: yarn install --frozen-lockfile --non-interactive
+
+      - name: Typecheck
+        run: yarn typecheck
+
+      - name: Prettier
+        run: npx prettier --check "./{src,tests,apps}/**/*.{ts,js,json,html,css}" --log-level warn
+
+      - name: ESLint
+        run: npx eslint .
+
+      - name: Test
+        run: yarn test
+
+      - name: Build
+        run: yarn build
+
+  ci-complete:
+    name: ci-complete
+    if: always()
+    needs: [check]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All checks passed
+        run: |
+          if [ "${{ needs.check.result }}" != "success" ]; then
+            echo "check: ${{ needs.check.result }}"
+            exit 1
+          fi
