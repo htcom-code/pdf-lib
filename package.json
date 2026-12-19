@@ -79,7 +79,7 @@
     "standard-fonts:metrics": "yarn standard-fonts:afm && yarn standard-fonts:encodings",
     "build": "yarn build:packages && yarn build:cjs && yarn build:es && yarn build:esm && yarn build:esm:min && yarn build:umd && yarn build:umd:min && yarn build:downlevel-dts && yarn build:mirror",
     "build:cjs": "tsc --module commonjs --outDir cjs",
-    "build:es": "tsc --module ES2015 --outDir es && node ./scripts/es-build.js",
+    "build:es": "tsc --module ES2015 --outDir es && node ./scripts/es-build.js && node ./scripts/check-esm.mjs",
     "build:esm": "rollup --config rollup.config.mjs --file dist/pdf-lib.esm.js --environment MODULE_TYPE:es",
     "build:esm:min": "rollup --config rollup.config.mjs --file dist/pdf-lib.esm.min.js --environment MINIFY,MODULE_TYPE:es",
     "build:umd": "rollup --config rollup.config.mjs --file dist/pdf-lib.js --environment MODULE_TYPE:umd",
