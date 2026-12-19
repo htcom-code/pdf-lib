@@ -17,7 +17,13 @@ GitHub Packages needs a token to install, even for public packages. Point the `@
 //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
 ```
 
-Set `NODE_AUTH_TOKEN` to a classic token with only the `read:packages` scope. Use a token from a dedicated bot account, not a personal one. Never commit the token value to `.npmrc` or anywhere else. Then:
+Set `NODE_AUTH_TOKEN` to a token that can read packages. Never commit the token value to `.npmrc` or anywhere else.
+
+- **GitHub Actions:** the workflow's own `GITHUB_TOKEN`, with `permissions: packages: read`.
+- **Developers:** their own classic token with the `read:packages` scope.
+- **Self-hosted runners and other automation:** a GitHub App installation token with read access to packages.
+
+Then:
 
 ```bash
 pnpm add @htcom-code/pdf-lib@2.11.1-htcom.1
