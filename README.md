@@ -1,3 +1,30 @@
+## `@htcom-code/pdf-lib` (this fork)
+
+This repository is a fork of [`cantoo-scribe/pdf-lib`](https://github.com/cantoo-scribe/pdf-lib). It is published as **`@htcom-code/pdf-lib`** on GitHub Packages and keeps the `@cantoo/pdf-lib` API. It adds:
+
+- `PDFDocument.embedGif()` / `embedBmp()`: GIF and BMP images, without converting them to PNG first
+- correct full embedding of a `.ttc`/`.otc` face (`EmbedFontOptions.postscriptName`) and of CFF `.otf` fonts, plus `getFontFaces()` to list a font file's faces
+- an ESM build that plain Node can import (JSON import attributes)
+
+Versions are `<upstream version>-htcom.<n>`, e.g. `2.11.1-htcom.1`.
+
+### Installing
+
+GitHub Packages needs a token to install, even for public packages. Point the `@htcom-code` scope at the registry in the consuming project's `.npmrc`, and read the token from the environment:
+
+```ini
+@htcom-code:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+Set `NODE_AUTH_TOKEN` to a classic token with only the `read:packages` scope. Use a token from a dedicated bot account, not a personal one. Never commit the token value to `.npmrc` or anywhere else. Then:
+
+```bash
+pnpm add @htcom-code/pdf-lib@2.11.1-htcom.1
+```
+
+Releases are published by `.github/workflows/publish-github-packages.yml` when an annotated `v<version>-htcom.<n>` tag is pushed on `master`.
+
 ## Forked by [Cantoo](https://cantoo.fr)
 
 [`@cantoo/pdf-lib`](https://www.npmjs.com/package/@cantoo/pdf-lib) is an actively maintained fork of [`Hopding/pdf-lib`](https://github.com/Hopding/pdf-lib). We keep the original API and docs, and ship the features below that upstream does not (or no longer) provide. Install with:
