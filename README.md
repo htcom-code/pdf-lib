@@ -10,7 +10,15 @@ Versions are `<upstream version>-htcom.<n>`, e.g. `2.11.1-htcom.1`.
 
 ### Installing
 
-GitHub Packages needs a token to install, even for public packages. Point the `@htcom-code` scope at the registry in the consuming project's `.npmrc`, and read the token from the environment:
+Install from the tarball attached to the version's GitHub Release. This needs no token:
+
+```bash
+npm install https://github.com/htcom-code/pdf-lib/releases/download/v2.11.1-htcom.1/htcom-code-pdf-lib-2.11.1-htcom.1.tgz
+```
+
+Each Release lists the tarball's npm `integrity` (sha512) and has a `SHA256SUMS` asset. npm records the integrity in `package-lock.json`. pnpm 9 records only the URL for a tarball dependency, so check the SHA-256 yourself if you need to pin the bytes.
+
+The same version is also published to GitHub Packages. Installing from there needs a token, even for public packages. Point the `@htcom-code` scope at the registry in the consuming project's `.npmrc`, and read the token from the environment:
 
 ```ini
 @htcom-code:registry=https://npm.pkg.github.com

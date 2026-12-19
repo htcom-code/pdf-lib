@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: read
+      contents: write # create the tag's GitHub Release and upload its assets
       packages: write
     env:
       TAG: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.tag || '' }}
@@ -154,6 +154,40 @@ jobs:
             const { PDFDocument } = await import(process.env.PACKAGE);
             const doc = await PDFDocument.create();
             console.log("esm ok", typeof doc.embedBmp);'
+
+      - name: Attach the tarball to the GitHub Release
+        # The exact tarball that was checked, smoke-tested and published, so
+        # consumers can install it from a URL without any token.
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          ASSET="htcom-code-pdf-lib-${VERSION}.tgz"
+          cd "$RUNNER_TEMP"
+          cp "$TARBALL" "$ASSET"
+          sha256sum "$ASSET" > SHA256SUMS
+          INTEGRITY="sha512-$(openssl dgst -sha512 -binary "$ASSET" | base64 -w0)"
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${ASSET}"
+          {
+            echo "\`@htcom-code/pdf-lib\` ${VERSION}."
+            echo
+            echo "### Install (no token needed)"
+            echo
+            echo '```bash'
+            echo "npm install ${URL}"
+            echo '```'
+            echo
+            echo "- integrity \`${INTEGRITY}\`"
+            echo "- SHA-256: see \`SHA256SUMS\`"
+            echo
+            echo "The asset is byte-identical to the tarball published to GitHub Packages."
+          } > notes.md
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$TAG" --notes-file notes.md "$ASSET" SHA256SUMS
+          echo "$URL"
+          echo "$INTEGRITY"
+          cat SHA256SUMS
 
       - name: Publish
         # Only a pushed (protected) v* tag publishes; never a manual run.
