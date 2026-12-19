@@ -29,7 +29,11 @@ Then:
 pnpm add @htcom-code/pdf-lib@2.11.1-htcom.1
 ```
 
-Releases are published by `.github/workflows/publish-github-packages.yml` when an annotated `v<version>-htcom.<n>` tag is pushed on `master`.
+### Releasing
+
+Pushing an annotated `v<version>-htcom.<n>` tag on `master` is the only way to publish. `.github/workflows/publish-github-packages.yml` then typechecks, tests and builds, checks the packed tarball, installs it into an empty project, and publishes it. Manual and pull-request runs of that workflow are dry runs and never publish.
+
+`v*` tags are protected by two repository rulesets: only the repository owner can create them (`release-tags-create`), and nobody can move, force-push or delete them (`release-tags-immutable`). A published version therefore always matches its tag.
 
 ## Forked by [Cantoo](https://cantoo.fr)
 
